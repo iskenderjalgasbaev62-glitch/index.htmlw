@@ -1,0 +1,168 @@
+import os
+from flask import Flask, render_template, request, send_file
+from pptx import Presentation
+from pptx.util import Inches, Pt
+from pptx.dml.color import RGBColor
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+import uuid
+
+# 1. AVTOMATIK FAYL SISTEMASIN JARATIW
+if not os.path.exists('templates'):
+    os.makedirs('templates')
+if not os.path.exists('static/uploads'):
+    os.makedirs('static/uploads')
+
+# HTML kodın avtomat túrde templates/index.html faylına jazıw
+html_content = """
+<!DOCTYPE html>
+<html lang="kaa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Slayd Generator | Iskender Jalg'asbae</title>
+    <style>
+        :root { --main-color: #0c2461; --accent-color: #1e3799; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 500px; }
+        h2 { color: var(--main-color); text-align: center; margin-bottom: 25px; border-bottom: 2px solid var(--main-color); padding-bottom: 10px; }
+        label { font-weight: bold; display: block; margin-top: 15px; color: #333; }
+        input, textarea, select { width: 100%; padding: 12px; margin-top: 5px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 14px; }
+        button { background: var(--main-color); color: white; border: none; padding: 15px; width: 100%; cursor: pointer; border-radius: 8px; font-size: 16px; font-weight: bold; margin-top: 25px; transition: 0.3s; }
+        button:hover { background: var(--accent-color); transform: translateY(-2px); }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #777; }
+        #loading { display: none; text-align: center; margin-top: 15px; color: var(--main-color); font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>📜 AI Slayd Generator</h2>
+        <form action="/generate" method="post" enctype="multipart/form-data" id="genForm">
+            <label>Slayd Teması:</label>
+            <input type="text" name="tema" required placeholder="Mısalı: Qaraqalpaqstan tariyxı">
+            <label>Slayd Rejesi:</label>
+            <textarea name="reja" rows="3" required placeholder="1. Kirisiw..."></textarea>
+            <label>Tiykarǵı tekst:</label>
+            <textarea name="matnlar" rows="6" required placeholder="Maǵlıwmatlardı jazıń..."></textarea>
+            <label>Dizayn reńi:</label>
+            <select name="theme">
+                <option value="blue">Ko'k hám Oq</option>
+                <option value="black">Qora hám Oq</option>
+                <option value="green">Yashil hám Oq</option>
+                <option value="yellow">Sariq hám Yashil</option>
+            </select>
+            <label>Súwretler (optional):</label>
+            <input type="file" name="images" multiple accept="image/*">
+            <button type="submit" id="subBtn">✨ GENERACIYA HÁM JÚKLEW</button>
+        </form>
+        <div id="loading">⏳ Slayd tayarlanbaqta, avtomat júklenedi...</div>
+        <div class="footer">ISKENDER JALG'ASBAE ✍️📜</div>
+    </div>
+    <script>
+        document.getElementById('genForm').onsubmit = function() {
+            document.getElementById('subBtn').disabled = true;
+            document.getElementById('loading').style.display = 'block';
+            setTimeout(() => {
+                document.getElementById('subBtn').disabled = false;
+                document.getElementById('loading').style.display = 'none';
+            }, 8000);
+        };
+    </script>
+</body>
+</html>
+"""
+
+with open('templates/index.html', 'w', encoding='utf-8') as f:
+    f.write(html_content)
+
+# 2. FLASK BACKEND KODI
+app = Flask(__name__)
+
+THEMES = {
+    "blue": {"t_bg": [12, 36, 97], "c_bg": [255, 255, 255]},
+    "black": {"t_bg": [0, 0, 0], "c_bg": [255, 255, 255]},
+    "green": {"t_bg": [0, 100, 0], "c_bg": [255, 255, 255]},
+    "yellow": {"t_bg": [255, 255, 0], "c_bg": [0, 100, 0]}
+}
+
+def apply_font_style(shape, size, color, bold=False, align=PP_ALIGN.CENTER):
+    shape.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    shape.text_frame.word_wrap = True
+    for paragraph in shape.text_frame.paragraphs:
+        paragraph.alignment = align
+        for run in paragraph.runs:
+            run.font.size = size
+            run.font.bold = bold
+            run.font.name = 'Arial'
+            run.font.color.rgb = color
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/generate', methods=['POST'])
+def generate():
+    data = request.form
+    files = request.files.getlist('images')
+    theme_key = data.get('theme', 'blue')
+    th = THEMES[theme_key]
+    
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.33), Inches(7.5)
+
+    # Slide 1: Title
+    s1 = prs.slides.add_slide(prs.slide_layouts[6])
+    s1.background.fill.solid()
+    s1.background.fill.fore_color.rgb = RGBColor(*th['t_bg'])
+    t_box1 = s1.shapes.add_textbox(Inches(1), Inches(2.25), Inches(11.33), Inches(3))
+    t_box1.text = data.get('tema', '').upper()
+    apply_font_style(t_box1, Pt(44), RGBColor(255, 255, 255), True)
+
+    # Slide 2: Reje
+    s2 = prs.slides.add_slide(prs.slide_layouts[6])
+    s2.background.fill.solid()
+    s2.background.fill.fore_color.rgb = RGBColor(*th['t_bg'])
+    t_box2 = s2.shapes.add_textbox(Inches(1), Inches(1), Inches(11.33), Inches(5.5))
+    t_box2.text = "REJE:\n\n" + data.get('reja', '').upper()
+    apply_font_style(t_box2, Pt(28), RGBColor(255, 255, 255), True)
+
+    # Mazmun slides
+    matnlar = data.get('matnlar', '').split('\n')
+    lines = [l for l in matnlar if l.strip()]
+    chunks = [lines[i:i + 10] for i in range(0, len(lines), 10)]
+    
+    image_paths = []
+    for f in files:
+        if f.filename != '':
+            path = os.path.join('static/uploads', f"{uuid.uuid4()}_{f.filename}")
+            f.save(path)
+            image_paths.append(path)
+
+    total_slides = max(len(chunks), len(image_paths))
+    for i in range(total_slides):
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide.background.fill.solid()
+        slide.background.fill.fore_color.rgb = RGBColor(*th['c_bg'])
+        
+        text_p = "\n".join(chunks[i]) if i < len(chunks) else None
+        img_p = image_paths[i] if i < len(image_paths) else None
+
+        if text_p and img_p:
+            t_box = slide.shapes.add_textbox(Inches(0.5), Inches(1), Inches(6.5), Inches(5.5))
+            t_box.text = text_p
+            apply_font_style(t_box, Pt(20), RGBColor(0, 0, 0), align=PP_ALIGN.LEFT)
+            slide.shapes.add_picture(img_p, Inches(7.5), Inches(1.5), width=Inches(5.3))
+        elif text_p:
+            t_box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(11.33), Inches(5.5))
+            t_box.text = text_p
+            apply_font_style(t_box, Pt(22), RGBColor(0, 0, 0), align=PP_ALIGN.CENTER)
+        elif img_p:
+            slide.shapes.add_picture(img_p, Inches(3.16), Inches(1), width=Inches(7))
+
+    filename = f"static/final_{uuid.uuid4()}.pptx"
+    prs.save(filename)
+    return send_file(filename, as_attachment=True)
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
+
